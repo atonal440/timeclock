@@ -20,7 +20,9 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       (github.event.label.name == 'update-snapshots' &&
        github.event.pull_request.head.repo.full_name == github.repository)
-    runs-on: ubuntu-latest
+    # Not ubuntu-latest: Playwright supports specific Ubuntu releases, and the
+    # pinned version doesn't support 26.04 yet.
+    runs-on: ubuntu-24.04
     env:
       BRANCH: ${{ github.head_ref || github.ref_name }}
       GH_TOKEN: ${{ github.token }}

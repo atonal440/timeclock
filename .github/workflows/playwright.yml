@@ -21,7 +21,9 @@ jobs:
       run: npm test
   test:
     timeout-minutes: 60
-    runs-on: ubuntu-latest
+    # Not ubuntu-latest: Playwright supports specific Ubuntu releases, and the
+    # pinned version doesn't support 26.04 yet.
+    runs-on: ubuntu-24.04
     steps:
     - uses: actions/checkout@v4
     - uses: actions/setup-node@v4
