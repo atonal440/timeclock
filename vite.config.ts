@@ -79,23 +79,21 @@ export default defineConfig({
         ]
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,ico,png,svg}'],
-        globIgnores: ['**/index.html', 'pr-preview/**'],
-        // PR previews under /pr-preview/ are separate apps; leave them alone.
-        navigateFallbackDenylist: [/\/pr-preview\//],
+        globPatterns: ['**/*.{html,js,css,ico,png,svg}'],
+        globIgnores: ['pr-preview/**'],
+        // The page comes from the network so a new deploy shows up at once, and
+        // offline from the precache, whose HTML always matches its JS and CSS.
+        // Without these two, workbox would serve the precached page every time.
+        navigateFallback: null,
+        directoryIndex: null,
         runtimeCaching: [
           {
+            // PR previews under /pr-preview/ are separate apps; leave them alone.
             urlPattern: ({ request, url }) => !url.pathname.includes('/pr-preview/') &&
               (request.mode === 'navigate' || url.pathname === '/' || url.pathname.endsWith('index.html')),
-            handler: 'NetworkFirst',
+            handler: 'NetworkOnly',
             options: {
-              cacheName: 'html-cache',
-              expiration: {
-                maxEntries: 5,
-              },
-              cacheableResponse: {
-                statuses: [200]
-              }
+              precacheFallback: { fallbackURL: 'index.html' }
             }
           },
           {

@@ -1,5 +1,9 @@
+import { useState } from 'react';
 import type { DayData, SessionData } from '../utils/timeclock';
 import { fmtDate, fmtDuration, fmtTime } from '../utils/timeclock';
+
+// Days shown at first, and added by each tap on "Show older".
+const PAGE_DAYS = 60;
 
 interface LogTabProps {
   days: DayData[];
@@ -9,6 +13,7 @@ interface LogTabProps {
 }
 
 export function LogTab({ days, openEdit, openAdd, deleteSession }: LogTabProps) {
+  const [shown, setShown] = useState(PAGE_DAYS);
   const broken = days.flatMap(d => d.sessions.filter(s => s.broken));
   return (
     <>
@@ -35,7 +40,7 @@ export function LogTab({ days, openEdit, openAdd, deleteSession }: LogTabProps) 
           No entries yet. Clock in to start tracking, or add a past session.
         </div>
       ) : (
-        days.slice(0, 60).map(day => (
+        days.slice(0, shown).map(day => (
           <div key={day.date} className="day-card">
             <div className="day-header">
               <div className="day-date">{fmtDate(day.date)}</div>
@@ -80,6 +85,11 @@ export function LogTab({ days, openEdit, openAdd, deleteSession }: LogTabProps) 
             </div>
           </div>
         ))
+      )}
+      {days.length > shown && (
+        <button className="cancel-btn" onClick={() => setShown(n => n + PAGE_DAYS)}>
+          Show older ({days.length - shown} more {days.length - shown === 1 ? 'day' : 'days'})
+        </button>
       )}
     </>
   );
