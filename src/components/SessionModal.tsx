@@ -1,10 +1,13 @@
 import { useState } from 'react';
-import { addDays, daysBetween } from '../utils/timeclock';
+import type { Entry } from '../utils/timeclock';
+import { addDays, daysBetween, endsNextDay } from '../utils/timeclock';
 
 export interface SessionDraft {
   /** Entry indices of the session being edited; absent when adding one. */
   inIdx?: number;
   outIdx?: number | null;
+  /** The session's exact times, and the log `inIdx`/`outIdx` point into. */
+  original?: { start: Date; end: Date | null; log: Entry[] };
   account: string;
   /** Start date. */
   date: string;
@@ -27,7 +30,6 @@ export function SessionModal({ draft: initial, projects, onClose, onSave }: Sess
   const [error, setError] = useState<string | null>(null);
   const isNew = initial.inIdx === undefined;
   const set = (patch: Partial<SessionDraft>) => { setD(p => ({ ...p, ...patch })); setError(null); };
-  const endsNextDay = d.endDate === d.date && !!d.endTime && d.endTime <= d.startTime;
   // Moving the start date carries the end date along, keeping the duration.
   const setStartDate = (date: string) => {
     const shift = date && d.date ? daysBetween(d.date, date) : 0;
@@ -78,7 +80,7 @@ export function SessionModal({ draft: initial, projects, onClose, onSave }: Sess
         {d.endTime !== null && d.endDate !== null && (
           <div className="edit-row">
             <label className="edit-label" htmlFor="edit-end-date">
-              End{endsNextDay && <span className="edit-label-note"> · next day</span>}
+              End{endsNextDay(d) && <span className="edit-label-note"> · next day</span>}
             </label>
             <div className="edit-pair">
               <input

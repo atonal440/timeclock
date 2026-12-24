@@ -39,7 +39,7 @@ function message(e: unknown): string {
  */
 export function useGistSync(state: BackupState, onRestore: (s: BackupState) => void) {
   const [config, setConfig] = useLocalStorage<SyncConfig | null>('tc-sync', null);
-  const [status, setStatus] = useState<SyncStatus>(config ? 'idle' : 'off');
+  const [status, setStatus] = useState<SyncStatus>('idle');
   const [error, setError] = useState<string | null>(null);
   // Consecutive transient push failures; drives the retry backoff.
   const [failures, setFailures] = useState(0);
@@ -146,7 +146,7 @@ export function useGistSync(state: BackupState, onRestore: (s: BackupState) => v
   const disconnect = useCallback(() => {
     setConfig(null);
     setError(null);
-    setStatus('off');
+    setStatus('idle');
   }, [setConfig]);
 
   return {

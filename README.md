@@ -11,7 +11,7 @@ A single-file progressive web app for tracking time in [hledger timeclock format
 - Today's hours per project shown on each button
 
 ### Log & Editing
-- Session history grouped by day (up to 60 days)
+- Session history grouped by day (60 days at a time)
 - Daily total hours per day
 - Edit any session: change project, start time, or end time
 - Delete accidental sessions

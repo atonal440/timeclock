@@ -291,7 +291,8 @@ function clashes(a: Block, b: Block): boolean {
 /**
  * Merge another log (an import or a Gist backup) into this one, a session
  * at a time so pairs never interleave. Incoming sessions already present
- * (same clock-in time) are skipped as duplicates; ones that overlap an
+ * (same clock-in time, or the same session rounded down to whole minutes as
+ * the journal export writes it) are skipped as duplicates; ones that overlap an
  * existing session are skipped and counted in `skipped`. Stray clock-outs
  * in the incoming log are dropped, as are local ones an added session
  * covers. With nothing to add, `prev` is returned unchanged.
@@ -299,10 +300,15 @@ function clashes(a: Block, b: Block): boolean {
 export function mergeLog(prev: Entry[], incoming: Entry[]): { entries: Entry[]; added: number; skipped: number } {
   const local = toBlocks(prev);
   const have = new Set(prev.map(e => e.datetime + e.type));
+  const minuteKey = (b: Block) =>
+    `${Math.floor(b.start / 60_000)}|${Math.floor(b.end / 60_000)}|${b.entries[0].account}`;
+  const haveMinutes = new Set(local.filter(b => b.kind !== 'stray').map(minuteKey));
+  const wholeMinutes = (b: Block) => b.start % 60_000 === 0 && (b.end === Infinity || b.end % 60_000 === 0);
   const accepted: Block[] = [];
   let skipped = 0;
   for (const b of toBlocks(incoming)) {
     if (b.kind === 'stray' || have.has(b.entries[0].datetime + 'i')) continue;
+    if (wholeMinutes(b) && haveMinutes.has(minuteKey(b))) continue;
     if (local.some(o => clashes(b, o)) || accepted.some(o => clashes(b, o))) { skipped++; continue; }
     accepted.push(b);
   }
@@ -333,6 +339,44 @@ export function daysBetween(from: string, to: string): number {
 /** A local Date from `YYYY-MM-DD` + `HH:MM` form values. */
 export function localDateTime(date: string, time: string): Date {
   return new Date(`${date}T${time}:00`);
+}
+
+/** `HH:MM`, the value of a time input. */
+export function fmtInputTime(dt: Date): string {
+  return dt.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+}
+
+interface SessionFields {
+  date: string;
+  startTime: string;
+  /** Both null for a running session. */
+  endDate: string | null;
+  endTime: string | null;
+}
+
+/** An end time before the start on the same date means it ran past midnight. */
+export function endsNextDay(f: SessionFields): boolean {
+  return f.endDate === f.date && !!f.endTime && f.endTime < f.startTime;
+}
+
+/**
+ * Start and end of a session from form values. The form only shows minutes,
+ * so a time still reading the same as in `original` keeps its seconds:
+ * otherwise saving an untouched session would shift it, and make it overlap
+ * a neighbour it was switched from.
+ */
+export function sessionTimes(f: SessionFields, original?: { start: Date; end: Date | null }): { start: Date; end: Date | null } {
+  const at = (date: string, time: string, was?: Date | null) => {
+    const dt = localDateTime(date, time);
+    if (was && fmtInputTime(was) === time) dt.setSeconds(was.getSeconds(), was.getMilliseconds());
+    return dt;
+  };
+  return {
+    start: at(f.date, f.startTime, original?.start),
+    end: f.endDate !== null && f.endTime !== null
+      ? at(endsNextDay(f) ? addDays(f.endDate, 1) : f.endDate, f.endTime, original?.end)
+      : null,
+  };
 }
 
 export function groupByDay(sessions: SessionData[]): DayData[] {

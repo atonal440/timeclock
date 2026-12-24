@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { placeSession, mergeEntries, mergeLog, calcSessions, fmtAgo, addDays, daysBetween, type Entry } from '../timeclock';
+import { placeSession, mergeEntries, mergeLog, calcSessions, fmtAgo, addDays, daysBetween, endsNextDay, exportTimeclock, parseTimeclock, sessionTimes, type Entry } from '../timeclock';
 import { parseGistId, backupFiles, parseBackupJson, isTransient, updateGist, GistError, JOURNAL_FILE, JSON_FILE } from '../gist';
 
 const at = (h: number, m = 0, day = 1) => new Date(2024, 0, day, h, m);
@@ -256,5 +256,37 @@ describe('gist helpers', () => {
     expect(isTransient(new GistError('x', 401))).toBe(false);
     expect(isTransient(new GistError('x', 404))).toBe(false);
     expect(isTransient(new Error('x'))).toBe(false);
+  });
+});
+
+describe('re-importing an export', () => {
+  it('adds nothing, though exports drop the seconds', () => {
+    const at = (h: number, m: number, s: number) => new Date(2024, 2, 5, h, m, s).toISOString();
+    const log: Entry[] = [
+      { type: 'i', datetime: at(9, 0, 10), account: 'A' }, { type: 'o', datetime: at(9, 0, 50) },
+      { type: 'i', datetime: at(9, 30, 45), account: 'B' }, { type: 'o', datetime: at(11, 0, 10) },
+      { type: 'i', datetime: at(12, 0, 5), account: 'A' },
+    ];
+    expect(mergeLog(log, parseTimeclock(exportTimeclock(log)).entries)).toEqual({ entries: log, added: 0, skipped: 0 });
+  });
+});
+
+describe('sessionTimes', () => {
+  const start = new Date(2024, 2, 5, 9, 0, 10), end = new Date(2024, 2, 5, 9, 0, 50);
+  const form = { date: '2024-03-05', startTime: '09:00', endDate: '2024-03-05', endTime: '09:00' };
+
+  it('keeps the seconds of a time left unchanged', () => {
+    expect(sessionTimes(form, { start, end })).toEqual({ start, end });
+    expect(sessionTimes({ ...form, endTime: '09:05' }, { start, end }))
+      .toEqual({ start, end: new Date(2024, 2, 5, 9, 5) });
+  });
+
+  it('runs past midnight only when the end is before the start', () => {
+    expect(endsNextDay(form)).toBe(false);
+    expect(sessionTimes({ ...form, startTime: '22:00', endTime: '00:15' }).end).toEqual(new Date(2024, 2, 6, 0, 15));
+  });
+
+  it('has no end while running', () => {
+    expect(sessionTimes({ ...form, endDate: null, endTime: null }).end).toBeNull();
   });
 });

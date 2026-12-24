@@ -1,9 +1,9 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { useLocalStorage } from './hooks/useLocalStorage';
-import { loadData } from './utils/storage';
+import { loadData, getStorageProblem, subscribeStorageProblem } from './utils/storage';
 import type { Entry, SessionData } from './utils/timeclock';
 import { parseTimeclock, exportTimeclock, exportCsv, fmtDuration, fmtAgo,
-  calcSessions, groupByDay, placeSession, mergeLog, localDateTime, addDays
+  calcSessions, groupByDay, placeSession, mergeLog, localDateTime, fmtInputTime, sessionTimes
 } from './utils/timeclock';
 import type { BackupState } from './utils/gist';
 import { useGistSync } from './hooks/useGistSync';
@@ -17,6 +17,7 @@ import { SessionModal } from './components/SessionModal';
 import type { SessionDraft } from './components/SessionModal';
 import { ClockOutModal } from './components/ClockOutModal';
 import { BackupNudge } from './components/BackupNudge';
+import { StorageBanner } from './components/StorageBanner';
 import { PreviewBanner } from './components/PreviewBanner';
 import { preview, resetPreview, cleanupClosedPreviews } from './utils/preview';
 
@@ -54,7 +55,7 @@ export function App() {
   // scheme, plus their static base look ('lime') or the daily rotation
   // ('auto'). Fresh installs (no legacy key) get the new 'auto'/'system'
   // defaults. (useLocalStorage uses these only when the key isn't stored yet.)
-  const legacyTheme = loadData<string | null>('tc-theme', null);
+  const [legacyTheme] = useState(() => loadData<string | null>('tc-theme', null));
   const [concept, setConcept] = useLocalStorage<string>(
     'tc-concept', legacyTheme && legacyTheme !== 'daily' ? 'lime' : 'auto'
   );
@@ -75,6 +76,7 @@ export function App() {
   const [backup, setBackup] = useLocalStorage<BackupInfo>('tc-backup', {});
   // Start of the running session the user already told "still working".
   const [staleOk, setStaleOk] = useLocalStorage<string | null>('tc-stale-ok', null);
+  const storageProblem = useSyncExternalStore(subscribeStorageProblem, getStorageProblem);
   const [persisted, setPersisted] = useState<boolean | null>(null);
 
   useEffect(() => {
@@ -135,11 +137,12 @@ export function App() {
   const runningMs = isClockedIn ? now.getTime() - new Date(lastEntry.datetime).getTime() : 0;
   const isStale = runningMs > STALE_MS;
 
-  const { allSessions, days, allProjectNames } = useMemo(() => {
+  const { allSessions, days, loggedOnly } = useMemo(() => {
     const allSessions = calcSessions(entries);
     const days = groupByDay(allSessions);
-    const allProjectNames = Array.from(new Set([...projects, ...allSessions.map(s => s.account)]));
-    return { allSessions, days, allProjectNames };
+    const listed = new Set(projects);
+    const loggedOnly = Array.from(new Set(allSessions.map(s => s.account))).filter(a => !listed.has(a));
+    return { allSessions, days, loggedOnly };
   }, [entries, projects]);
 
   const todayKey = now.toLocaleDateString('en-CA');
@@ -213,6 +216,7 @@ export function App() {
     setDraft({
       inIdx: s.inIdx,
       outIdx: s.outIdx,
+      original: { start: s.startDt, end: endDt, log: entries },
       account: s.account,
       date: s.date,
       startTime: fmtInputTime(s.startDt),
@@ -233,18 +237,9 @@ export function App() {
     });
   }
 
-  function fmtInputTime(dt: Date) {
-    return dt.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
-  }
-
   function saveSession(d: SessionDraft): string | null {
-    const start = localDateTime(d.date, d.startTime);
-    let end: Date | null = null;
-    if (d.endTime !== null && d.endDate !== null) {
-      // Same-day end at or before the start means it ran past midnight.
-      const endDate = d.endDate === d.date && d.endTime <= d.startTime ? addDays(d.endDate, 1) : d.endDate;
-      end = localDateTime(endDate, d.endTime);
-    }
+    if (d.original && d.original.log !== entries) return 'The log changed in another tab. Close this and try again.';
+    const { start, end } = sessionTimes(d, d.original);
     const isNew = d.inIdx === undefined;
     const result = placeSession(entries, { account: d.account, start, end },
       isNew ? undefined : { inIdx: d.inIdx!, outIdx: d.outIdx ?? null });
@@ -261,8 +256,9 @@ export function App() {
   function clearAll() {
     setModal({
       title: 'Clear all data?',
-      body: 'Every session will be permanently deleted. Export first if you want a backup.',
-      onConfirm: () => setEntries([])
+      body: 'Every session will be deleted. Export first if you want a backup.'
+        + (sync.config && !preview ? ' Your Gist backup will be emptied too; earlier versions stay in its revision history.' : ''),
+      onConfirm: () => commit([], 'All sessions deleted')
     });
   }
 
@@ -391,6 +387,14 @@ export function App() {
     <div className="app">
       {preview && <PreviewBanner pr={preview.pr} onReset={confirmResetPreview} />}
 
+      {storageProblem && (
+        <StorageBanner
+          problem={storageProblem}
+          onExport={doExport}
+          onDownloadRaw={raw => download(raw, 'text/plain', 'timeclock-damaged.txt')}
+        />
+      )}
+
       {draft && <SessionModal
         draft={draft}
         projects={projects}
@@ -509,7 +513,8 @@ export function App() {
             setConcept={setConcept}
             scheme={scheme}
             setScheme={setScheme}
-            allProjectNames={allProjectNames}
+            projects={projects}
+            loggedOnly={loggedOnly}
             hiddenProjects={actualHiddenProjects}
             toggleHidden={toggleHidden}
             addProject={addProject}

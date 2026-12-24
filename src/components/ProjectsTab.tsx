@@ -10,7 +10,9 @@ interface ProjectsTabProps {
   setConcept: (c: string) => void;
   scheme: string;
   setScheme: (s: string) => void;
-  allProjectNames: string[];
+  projects: string[];
+  /** Projects in the log that aren't in the project list (e.g. since removed). */
+  loggedOnly: string[];
   hiddenProjects: Set<string>;
   toggleHidden: (p: string) => void;
   addProject: (p: string) => void;
@@ -30,7 +32,7 @@ interface ProjectsTabProps {
 declare const __APP_VERSION__: string;
 
 export function ProjectsTab({
-  concept, setConcept, scheme, setScheme, allProjectNames, hiddenProjects, toggleHidden,
+  concept, setConcept, scheme, setScheme, projects, loggedOnly, hiddenProjects, toggleHidden,
   addProject, renameProject, deleteProject, doExport, doExportCsv, doImport, clearAll, allSessions, days,
   sync, lastBackup, persisted
 }: ProjectsTabProps) {
@@ -38,6 +40,7 @@ export function ProjectsTab({
   const [showImport, setShowImport] = useState(false);
   const [importText, setImportText] = useState('');
   const [showHidden, setShowHidden] = useState(false);
+  const [showLoggedOnly, setShowLoggedOnly] = useState(false);
   const [editingProject, setEditingProject] = useState<string | null>(null);
   const [editValue, setEditValue] = useState('');
 
@@ -117,12 +120,12 @@ export function ProjectsTab({
       <div className="settings-section">
         <div className="section-label">Projects</div>
         <div>
-          {allProjectNames.length > 0 ? (() => {
-            const sorted = [...allProjectNames].sort();
+          {projects.length + loggedOnly.length > 0 ? (() => {
+            const sorted = [...projects].sort();
             const visible = sorted.filter(n => !hiddenProjects.has(n));
             const hidden  = sorted.filter(n =>  hiddenProjects.has(n));
 
-            const renderRow = (name: string) => {
+            const renderRow = (name: string, listed = true) => {
               const parts = name.split(':');
               const root = parts.length > 1 ? parts[0] + ':' : null;
               const mid = parts.length > 2 ? parts.slice(1, -1).join(':') + ':' : null;
@@ -160,15 +163,22 @@ export function ProjectsTab({
                         <span className="project-path-leaf">{leaf}</span>
                       </span>
                       <div className="project-row-actions">
-                        <button
+                        {listed ? <button
                           className={`vis-btn ${isHidden ? 'vis-hidden' : 'vis-visible'}`}
                           onClick={() => toggleHidden(name)}
                           title={isHidden ? 'Show in Clock tab' : 'Hide from Clock tab'}
                         >
                           {isHidden ? 'hidden' : 'visible'}
-                        </button>
+                        </button> : <button
+                          className="vis-btn vis-hidden"
+                          onClick={() => addProject(name)}
+                          title="Add back to your project list"
+                          aria-label={`Add ${name} back`}
+                        >
+                          add back
+                        </button>}
                         <button className="icon-btn" onClick={() => startEdit(name)} title="Rename project" aria-label={`Rename ${name}`}>✎</button>
-                        <button className="icon-btn icon-btn-danger" onClick={() => deleteProject(name)} title="Delete project" aria-label={`Delete ${name}`}>🗑</button>
+                        {listed && <button className="icon-btn icon-btn-danger" onClick={() => deleteProject(name)} title="Delete project" aria-label={`Delete ${name}`}>🗑</button>}
                       </div>
                     </>
                   )}
@@ -178,7 +188,7 @@ export function ProjectsTab({
 
             return (
               <>
-                {visible.map(renderRow)}
+                {visible.map(n => renderRow(n))}
                 {hidden.length > 0 && (
                   <>
                     <button
@@ -187,7 +197,18 @@ export function ProjectsTab({
                     >
                       {showHidden ? '▾' : '▸'} {hidden.length} hidden
                     </button>
-                    {showHidden && hidden.map(renderRow)}
+                    {showHidden && hidden.map(n => renderRow(n))}
+                  </>
+                )}
+                {loggedOnly.length > 0 && (
+                  <>
+                    <button
+                      className="hidden-disclosure"
+                      onClick={() => setShowLoggedOnly(s => !s)}
+                    >
+                      {showLoggedOnly ? '▾' : '▸'} {loggedOnly.length} only in past sessions
+                    </button>
+                    {showLoggedOnly && [...loggedOnly].sort().map(n => renderRow(n, false))}
                   </>
                 )}
               </>
